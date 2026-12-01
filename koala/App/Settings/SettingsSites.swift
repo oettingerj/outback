@@ -14,6 +14,10 @@ extension SettingEntries {
         detail: "Sites you zoomed in or out." + (MenuShortcuts.text(for: #selector(BrowserWindowController.actualSize(_:)))
             .map { " \($0) on a page resets it too." } ?? ""),
         terms: ["zoom", "scale", "size", "text"]) }
+    static let externalLinks = SettingEntry(
+        id: "site-external-links", section: .sites, title: "Always open in app",
+        detail: "Link types, like zoommtg: or slack:, that open their app without asking. A type you remove asks again.",
+        terms: ["external", "links", "app", "protocol", "scheme", "zed", "zoom", "slack", "open", "allow"])
     static let certificates = SettingEntry(
         id: "site-certificates", section: .sites, title: "Certificate exceptions",
         detail: "Servers you visited despite an untrusted certificate. Koala forgets them when it quits.",
@@ -22,13 +26,14 @@ extension SettingEntries {
         id: "site-data", section: .sites, title: "Website data",
         detail: "Cookies, storage, and caches sites keep. Removing a site’s data signs you out of it.",
         terms: ["cookies", "storage", "cache", "local storage", "privacy", "sign out"])
-    static var sites: [SettingEntry] { [mediaPermissions, siteZoom, certificates, websiteData] }
+    static var sites: [SettingEntry] { [mediaPermissions, externalLinks, siteZoom, certificates, websiteData] }
 }
 
 // MARK: Sites
 
 struct SitesSettings: View {
     @Bindable private var permissions = SitePermissions.shared
+    @Bindable private var externalLinks = ExternalLinkPermissions.shared
     @Bindable private var zoom = SiteZoom.shared
     @Bindable private var trust = TrustExceptions.shared
     @State private var records: [WKWebsiteDataRecord]?
@@ -47,6 +52,10 @@ struct SitesSettings: View {
                     .labelsHidden().fixedSize()
                     removeButton(site.origin) { permissions.remove(key) }
                 }
+            }
+            SiteList(entry: SettingEntries.externalLinks, empty: "None yet. Choose “Always allow” when a page asks to open an app.",
+                     items: externalLinks.schemes.sorted()) { scheme in
+                SiteItem(title: "\(scheme):", detail: nil) { removeButton("\(scheme):") { externalLinks.remove(scheme) } }
             }
             SiteList(entry: SettingEntries.siteZoom, empty: "Every site is at actual size.",
                      items: zoom.levels.keys.sorted()) { host in

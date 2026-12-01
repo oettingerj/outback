@@ -25,6 +25,9 @@ public final class KoalaWebView: WKWebView {
     /// Called when the page changes its icon links after it loaded, as client-rendered apps do.
     public var iconLinksHook: (() -> Void)?
 
+    /// Called as the pointer moves onto a link (its address) or off one (nil).
+    public var linkHoverHook: ((URL?) -> Void)?
+
     override public func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
         contextMenuHook?(menu, contextLink)
@@ -40,6 +43,28 @@ public final class KoalaWebView: WKWebView {
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
       webkit.messageHandlers.\(linkHandler).postMessage(link ? { href: link.href, text: link.innerText || '' } : null);
     }, true);
+    """
+
+    // MARK: Hover tracking
+
+    static let hoverHandler = "koalaHoverLink"
+
+    /// Runs in every frame. Posts only when the link under the pointer changes.
+    static let hoverScript = """
+    (() => {
+      let last = null;
+      const report = href => {
+        if (href === last) return;
+        last = href;
+        webkit.messageHandlers.\(hoverHandler).postMessage(href);
+      };
+      addEventListener('mouseover', event => {
+        const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        report(link ? link.href : null);
+      }, true);
+      addEventListener('mouseleave', () => report(null), true);
+      addEventListener('pagehide', () => report(null));
+    })();
     """
 
     // MARK: Icon link tracking
@@ -71,6 +96,7 @@ public final class KoalaWebView: WKWebView {
                 guard let webView = message.webView as? KoalaWebView else { return }
                 switch message.name {
                 case linkHandler: webView.contextLink = ContextLink(message: message.body)
+                case hoverHandler: webView.linkHoverHook?((message.body as? String).flatMap(URL.init(string:)))
                 case iconLinksHandler: webView.iconLinksHook?()
                 default: break
                 }
@@ -83,9 +109,12 @@ public final class KoalaWebView: WKWebView {
     @MainActor static func installPageTracking(on controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: linkScript, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: false, in: DevToolsScripts.world))
+        controller.addUserScript(WKUserScript(source: hoverScript, injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: false, in: DevToolsScripts.world))
         controller.addUserScript(WKUserScript(source: iconLinksScript, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true, in: DevToolsScripts.world))
         controller.add(messages, contentWorld: DevToolsScripts.world, name: linkHandler)
+        controller.add(messages, contentWorld: DevToolsScripts.world, name: hoverHandler)
         controller.add(messages, contentWorld: DevToolsScripts.world, name: iconLinksHandler)
     }
 }

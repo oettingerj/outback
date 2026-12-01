@@ -15,6 +15,8 @@ import Testing
         ("koala.dev", "https://koala.dev"),
         ("koala://settings", "koala://settings"),
         ("docs.rs/tokio", "https://docs.rs/tokio"),
+        ("zed://file/tmp/a.swift:3", "zed://file/tmp/a.swift:3"),
+        ("slack://open", "slack://open"),
     ])
     func resolvesURLs(input: String, expected: String) {
         #expect(AddressInput.resolve(input)?.absoluteString == expected)

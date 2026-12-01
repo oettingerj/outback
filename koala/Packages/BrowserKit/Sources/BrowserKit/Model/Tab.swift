@@ -48,6 +48,8 @@ public protocol TabDelegate: AnyObject {
     func tabDidFinishNavigation(_ tab: Tab)
     /// The page changed its icon links after it finished loading.
     func tabDidChangeIconLinks(_ tab: Tab)
+    /// The pointer moved onto a link in the page, or off it (nil).
+    func tab(_ tab: Tab, didHoverLink url: URL?)
 }
 
 /// One page in a window. The web view is created lazily, so restored or background tabs
@@ -257,6 +259,7 @@ public final class Tab: NSObject, Identifiable {
         webView.uiDelegate = nil
         (webView as? KoalaWebView)?.contextMenuHook = nil
         (webView as? KoalaWebView)?.iconLinksHook = nil
+        (webView as? KoalaWebView)?.linkHoverHook = nil
         observations = []
         if let audioObserved {
             audioObserved.removeObserver(self, forKeyPath: Self.isPlayingAudioKey)
@@ -440,6 +443,10 @@ public final class Tab: NSObject, Identifiable {
         (webView as? KoalaWebView)?.contextMenuHook = { [weak self] menu, link in
             guard let self, let link else { return }
             delegate?.tab(self, willOpenMenu: menu, for: link)
+        }
+        (webView as? KoalaWebView)?.linkHoverHook = { [weak self] url in
+            guard let self else { return }
+            delegate?.tab(self, didHoverLink: url)
         }
         (webView as? KoalaWebView)?.iconLinksHook = { [weak self] in
             guard let self, !isShowingErrorPage else { return }

@@ -23,9 +23,16 @@ public enum AddressInput {
     private static func explicitURL(_ text: String) -> URL? {
         guard let colon = text.firstIndex(of: ":") else { return nil }
         let scheme = text[..<colon].lowercased()
-        guard knownSchemes.contains(scheme), !text.contains(" ") else { return nil }
-        // "localhost:3000" parses as scheme "localhost"; only accept real schemes.
+        guard !text.contains(" ") else { return nil }
+        // "localhost:3000" parses as scheme "localhost"; only accept real schemes. A `scheme://` link
+        // (zed://, slack://) is for an app on the Mac; the tab asks before handing it over.
+        guard knownSchemes.contains(scheme) || isAppLink(scheme, text[text.index(after: colon)...]) else { return nil }
         return URL(string: text)
+    }
+
+    private static func isAppLink(_ scheme: String, _ rest: Substring) -> Bool {
+        rest.hasPrefix("//") && scheme.first?.isLetter == true
+            && scheme.allSatisfy { $0.isLetter || $0.isNumber || "+-.".contains($0) }
     }
 
     private static func hostLikeURL(_ text: String) -> URL? {

@@ -840,6 +840,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             tab.exitAutomaticPictureInPicture()
             partner?.exitAutomaticPictureInPicture()
         }
+        rootView.showHoveredLink(nil)
         shownTab = tab
         shownSplit = partner
         shownWebView = webView
@@ -1315,6 +1316,10 @@ extension BrowserWindowController: TabUIHost {
 
     /// Pages can't launch apps unasked. One prompt at a time: Zoom's page fires its link on load and again on click.
     func tab(_ tab: Tab, openExternally url: URL, in app: URL) {
+        if ExternalLinkPermissions.shared.isAllowed(url) {
+            NSWorkspace.shared.open(url)
+            return
+        }
         guard let window, window.attachedSheet == nil else { return }
         let name = ExternalApp.displayName(of: app)
         let alert = NSAlert()
@@ -1324,8 +1329,13 @@ extension BrowserWindowController: TabUIHost {
         alert.icon = NSWorkspace.shared.icon(forFile: app.path)
         alert.addButton(withTitle: "Open \(name)")
         alert.addButton(withTitle: "Cancel")
+        let scheme = url.scheme?.lowercased() ?? ""
+        alert.showsSuppressionButton = !scheme.isEmpty
+        alert.suppressionButton?.title = "Always allow \(scheme): links"
         Task {
-            if await sheet(alert) == .alertFirstButtonReturn { NSWorkspace.shared.open(url) }
+            guard await sheet(alert) == .alertFirstButtonReturn else { return }
+            if alert.suppressionButton?.state == .on { ExternalLinkPermissions.shared.allow(url) }
+            NSWorkspace.shared.open(url)
         }
     }
 }
@@ -1384,7 +1394,13 @@ extension BrowserWindowController: TabDelegate {
         rootView.peek.show(url: url, configuration: privateConfiguration)
     }
 
+    func tab(_ tab: Tab, didHoverLink url: URL?) {
+        guard tab === shownTab || tab === shownSplit else { return }
+        rootView.showHoveredLink(url)
+    }
+
     func tabDidCommitNavigation(_ tab: Tab) {
+        if tab === shownTab || tab === shownSplit { rootView.showHoveredLink(nil) }
         devSessions[tab.id]?.navigationDidCommit()
         services.applyCachedFavicon(to: tab)
         applySiteZoom(to: tab)
@@ -1558,6 +1574,7 @@ final class BrowserRootView: NSView {
     private var splitRatio: CGFloat = 0.5
     private var mouseMonitor: Any?
     let peek = PeekView()
+    private let linkStatus = LinkStatusView()
     var focusesSplit = false { didSet { layoutPage() } }
     /// true when the user clicked into the second pane.
     var onFocusPane: ((Bool) -> Void)?
@@ -1592,6 +1609,13 @@ final class BrowserRootView: NSView {
             focusLine.isHidden = true
         }
         peek.frame = content.bounds
+        linkStatus.place(in: content.bounds)
+    }
+
+    /// Shows the address of the link under the pointer; nil hides it.
+    func showHoveredLink(_ url: URL?) {
+        linkStatus.show(url)
+        layoutPage()
     }
 
     private func place(_ page: NSView, in frame: NSRect, width: CGFloat?) {
@@ -1622,6 +1646,7 @@ final class BrowserRootView: NSView {
         super.viewDidMoveToWindow()
         if mouseMonitor == nil, window != nil {
             content.addSubview(splitDivider)
+            content.addSubview(linkStatus)
             content.addSubview(peek)
             content.layer?.addSublayer(focusLine)
             focusLine.zPosition = 10

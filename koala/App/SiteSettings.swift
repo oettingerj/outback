@@ -79,3 +79,24 @@ final class SiteZoom {
 
     func reset(_ host: String) { levels[host] = nil }
 }
+
+/// Link schemes (zed, slack, zoommtg) the user chose to always open in their app without asking. Settings › Sites lists them.
+@MainActor
+@Observable
+final class ExternalLinkPermissions {
+    static let shared = ExternalLinkPermissions()
+
+    private(set) var schemes: Set<String> {
+        didSet { UserDefaults.standard.set(schemes.sorted(), forKey: Self.defaultsKey) }
+    }
+
+    private static let defaultsKey = "AlwaysAllowedExternalSchemes"
+
+    private init() {
+        schemes = Set(UserDefaults.standard.stringArray(forKey: Self.defaultsKey) ?? [])
+    }
+
+    func isAllowed(_ url: URL) -> Bool { url.scheme.map { schemes.contains($0.lowercased()) } ?? false }
+    func allow(_ url: URL) { if let scheme = url.scheme?.lowercased() { schemes.insert(scheme) } }
+    func remove(_ scheme: String) { schemes.remove(scheme) }
+}
