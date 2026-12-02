@@ -16,8 +16,9 @@ extension SettingEntries {
         terms: ["zoom", "scale", "size", "text"]) }
     static let externalLinks = SettingEntry(
         id: "site-external-links", section: .sites, title: "Always open in app",
-        detail: "Link types, like zoommtg: or slack:, that open their app without asking. A type you remove asks again.",
-        terms: ["external", "links", "app", "protocol", "scheme", "zed", "zoom", "slack", "open", "allow"])
+        detail: "Link types, like linear: or slack:, that open their app without asking. Each can bring the app forward and close the tab that opened it, if that tab was opened for the link. A type you remove asks again.",
+        terms: ["external", "links", "app", "protocol", "scheme", "zed", "zoom", "slack", "linear", "open", "allow",
+                "native", "desktop", "focus", "close", "tab", "rule"])
     static let certificates = SettingEntry(
         id: "site-certificates", section: .sites, title: "Certificate exceptions",
         detail: "Servers you visited despite an untrusted certificate. Koala forgets them when it quits.",
@@ -37,6 +38,7 @@ struct SitesSettings: View {
     @Bindable private var zoom = SiteZoom.shared
     @Bindable private var trust = TrustExceptions.shared
     @State private var records: [WKWebsiteDataRecord]?
+    @State private var newScheme = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,9 +55,23 @@ struct SitesSettings: View {
                     removeButton(site.origin) { permissions.remove(key) }
                 }
             }
-            SiteList(entry: SettingEntries.externalLinks, empty: "None yet. Choose “Always allow” when a page asks to open an app.",
+            SiteList(entry: SettingEntries.externalLinks, empty: "None yet. Add a scheme, or choose “Always allow” when a page asks to open an app.",
                      items: externalLinks.schemes.sorted()) { scheme in
-                SiteItem(title: "\(scheme):", detail: nil) { removeButton("\(scheme):") { externalLinks.remove(scheme) } }
+                let rule = externalLinks.rules[scheme] ?? ExternalLinkRule()
+                SiteItem(title: "\(scheme):", detail: nil) {
+                    Toggle("Switch to app", isOn: Binding(get: { rule.focusesApp },
+                                                          set: { value in externalLinks.update(scheme) { $0.focusesApp = value } }))
+                    Toggle("Close tab", isOn: Binding(get: { rule.closesTab },
+                                                      set: { value in externalLinks.update(scheme) { $0.closesTab = value } }))
+                    removeButton("\(scheme):") { externalLinks.remove(scheme) }
+                }
+                .toggleStyle(.checkbox).font(.system(size: 11))
+            } trailing: {
+                HStack(spacing: 6) {
+                    TextField("scheme", text: $newScheme).textFieldStyle(.roundedBorder).frame(width: 90)
+                        .onSubmit(addScheme)
+                    Button("Add", action: addScheme).disabled(newScheme.isEmpty)
+                }
             }
             SiteList(entry: SettingEntries.siteZoom, empty: "Every site is at actual size.",
                      items: zoom.levels.keys.sorted()) { host in
@@ -76,6 +92,11 @@ struct SitesSettings: View {
             }
         }
         .task { await loadRecords() }
+    }
+
+    private func addScheme() {
+        guard externalLinks.add(newScheme) else { NSSound.beep(); return }
+        newScheme = ""
     }
 
     private func removeButton(_ name: String, action: @escaping () -> Void) -> some View {

@@ -80,23 +80,61 @@ final class SiteZoom {
     func reset(_ host: String) { levels[host] = nil }
 }
 
-/// Link schemes (zed, slack, zoommtg) the user chose to always open in their app without asking. Settings › Sites lists them.
+/// What Koala does with links of one scheme, set up in Settings › Sites.
+struct ExternalLinkRule: Codable, Equatable {
+    /// Bring the app to the front once it has the link.
+    var focusesApp = true
+    /// Close the tab that opened the link (and its window, if it was the last tab). Applies only to a tab opened for the link: no earlier pages, not pinned.
+    var closesTab = false
+}
+
+/// Link schemes (zed, linear, slack, zoommtg) the user chose to always open in their app without asking,
+/// each with its own rule. Settings › Sites lists them.
 @MainActor
 @Observable
 final class ExternalLinkPermissions {
     static let shared = ExternalLinkPermissions()
 
-    private(set) var schemes: Set<String> {
-        didSet { UserDefaults.standard.set(schemes.sorted(), forKey: Self.defaultsKey) }
+    private(set) var rules: [String: ExternalLinkRule] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(rules), forKey: Self.rulesKey) }
     }
 
-    private static let defaultsKey = "AlwaysAllowedExternalSchemes"
+    var schemes: [String] { rules.keys.sorted() }
+
+    private static let rulesKey = "ExternalLinkRules"
+    /// Before rules, the setting was just the schemes to always allow.
+    private static let legacyKey = "AlwaysAllowedExternalSchemes"
 
     private init() {
-        schemes = Set(UserDefaults.standard.stringArray(forKey: Self.defaultsKey) ?? [])
+        if let data = UserDefaults.standard.data(forKey: Self.rulesKey),
+           let saved = try? JSONDecoder().decode([String: ExternalLinkRule].self, from: data) {
+            rules = saved
+        } else {
+            rules = Dictionary(uniqueKeysWithValues: (UserDefaults.standard.stringArray(forKey: Self.legacyKey) ?? [])
+                .map { ($0, ExternalLinkRule()) })
+        }
     }
 
-    func isAllowed(_ url: URL) -> Bool { url.scheme.map { schemes.contains($0.lowercased()) } ?? false }
-    func allow(_ url: URL) { if let scheme = url.scheme?.lowercased() { schemes.insert(scheme) } }
-    func remove(_ scheme: String) { schemes.remove(scheme) }
+    func rule(for url: URL) -> ExternalLinkRule? { url.scheme.flatMap { rules[$0.lowercased()] } }
+    func isAllowed(_ url: URL) -> Bool { rule(for: url) != nil }
+    func allow(_ url: URL) { if let scheme = url.scheme?.lowercased(), rules[scheme] == nil { rules[scheme] = ExternalLinkRule() } }
+    func remove(_ scheme: String) { rules[scheme] = nil }
+
+    /// Adds a rule for what the user typed (`linear`, `linear:`, `linear://`). False when that isn't an app scheme.
+    @discardableResult
+    func add(_ input: String) -> Bool {
+        var scheme = input.trimmingCharacters(in: .whitespaces).lowercased()
+        if let range = scheme.range(of: ":") { scheme = String(scheme[..<range.lowerBound]) }
+        guard let first = scheme.first, first.isLetter,
+              scheme.allSatisfy({ $0.isLetter || $0.isNumber || "+-.".contains($0) }),
+              ExternalApp.isAppScheme(scheme) else { return false }
+        if rules[scheme] == nil { rules[scheme] = ExternalLinkRule() }
+        return true
+    }
+
+    func update(_ scheme: String, _ change: (inout ExternalLinkRule) -> Void) {
+        guard var rule = rules[scheme] else { return }
+        change(&rule)
+        rules[scheme] = rule
+    }
 }

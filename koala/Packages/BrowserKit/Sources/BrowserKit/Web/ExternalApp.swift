@@ -10,6 +10,9 @@ public enum ExternalApp {
         return NSWorkspace.shared.urlForApplication(toOpen: url)
     }
 
+    /// Whether `scheme` is one an app, not the web view, would handle (it may or may not be installed).
+    public static func isAppScheme(_ scheme: String) -> Bool { !loadsInBrowser(scheme.lowercased()) }
+
     /// The app's name as Finder shows it, without ".app".
     public static func displayName(of app: URL) -> String {
         FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")

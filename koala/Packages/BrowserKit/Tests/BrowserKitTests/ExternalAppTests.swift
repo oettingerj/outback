@@ -15,4 +15,11 @@ import Testing
         #expect(ExternalApp.handler(for: URL(string: "mailto:someone@example.com")!) != nil)
         #expect(ExternalApp.handler(for: URL(string: "koala-test-unregistered-scheme://x")!) == nil)
     }
+
+    @Test func appSchemesAreToldFromWebOnes() {
+        #expect(ExternalApp.isAppScheme("linear"))
+        #expect(ExternalApp.isAppScheme("Slack"))
+        #expect(!ExternalApp.isAppScheme("https"))
+        #expect(!ExternalApp.isAppScheme("koala"))
+    }
 }

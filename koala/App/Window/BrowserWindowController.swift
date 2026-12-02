@@ -1316,8 +1316,8 @@ extension BrowserWindowController: TabUIHost {
 
     /// Pages can't launch apps unasked. One prompt at a time: Zoom's page fires its link on load and again on click.
     func tab(_ tab: Tab, openExternally url: URL, in app: URL) {
-        if ExternalLinkPermissions.shared.isAllowed(url) {
-            NSWorkspace.shared.open(url)
+        if let rule = ExternalLinkPermissions.shared.rule(for: url) {
+            launch(url, in: app, from: tab, rule: rule)
             return
         }
         guard let window, window.attachedSheet == nil else { return }
@@ -1335,7 +1335,24 @@ extension BrowserWindowController: TabUIHost {
         Task {
             guard await sheet(alert) == .alertFirstButtonReturn else { return }
             if alert.suppressionButton?.state == .on { ExternalLinkPermissions.shared.allow(url) }
-            NSWorkspace.shared.open(url)
+            launch(url, in: app, from: tab, rule: ExternalLinkRule())
+        }
+    }
+
+    /// Hands `url` to its app as the scheme's rule says. A rule that closes the tab only does so
+    /// for a tab opened for the link (no earlier pages, not pinned), so one you browsed in stays.
+    private func launch(_ url: URL, in app: URL, from tab: Tab, rule: ExternalLinkRule) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = rule.focusesApp
+        let openedForLink = !tab.canGoBack && !tab.isPinned
+        Task {
+            do {
+                try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+            } catch {
+                return // The app didn't take the link, so the tab is still the only copy of it.
+            }
+            guard openedForLink, tabs.tabs.contains(where: { $0 === tab }) else { return }
+            if rule.closesTab { close(tab) }
         }
     }
 }
