@@ -41,6 +41,22 @@ open class IconButton: NSButton {
         let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+        syncHover()
+    }
+
+    /// The button can move out from under a stationary cursor (e.g. the tab strip relayout after
+    /// New Tab), in which case no mouseExited arrives; resync from the real pointer position.
+    private func syncHover() {
+        guard let window else { isHovered = false; return }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        isHovered = bounds.contains(point) && window.isKeyWindow
+    }
+
+    open override var frame: NSRect { didSet { if frame != oldValue { syncHover() } } }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        syncHover()
     }
 
     open override func mouseEntered(with event: NSEvent) { isHovered = true }

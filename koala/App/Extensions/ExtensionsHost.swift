@@ -299,7 +299,11 @@ final class ExtensionsHost: NSObject {
     func didFocus(_ window: BrowserWindowController?) { if !contexts.isEmpty { controller.didFocusWindow(window) } }
 
     func window(for tab: Tab) -> BrowserWindowController? {
-        windows.first { $0.tabs.tabs.contains { $0 === tab } }
+        guard let owner = tab.uiHost as? BrowserWindowController, !owner.isPrivate,
+              owner.tabs.tabs.contains(where: { $0 === tab }) else { return nil }
+        // A tab query can ask for the owner of every tab. Avoid querying WindowServer for each one.
+        if owner.window?.isVisible == true { return owner }
+        return windows.first { $0 === owner }
     }
 
     /// Popups anchor to the extension's toolbar button in the key window, or its extensions menu button when unpinned.

@@ -29,6 +29,17 @@ final class TabStripView: NSView {
     var menuForTab: ((Tab) -> NSMenu?)?
     /// A tab was dragged out of the strip and let go at this point on screen.
     var onTearOff: ((Tab, NSPoint) -> Void)?
+    /// The other window's strip a tab let go at this screen point would join, if any.
+    var dropTarget: ((NSPoint) -> TabStripView?)?
+    private var ghost: TearOffGhost?
+    private weak var highlightedTarget: TabStripView?
+
+    /// Outlines this strip while a tab from another window is over it.
+    func setDropHighlight(_ on: Bool) {
+        guard let layer else { return }
+        layer.borderWidth = on ? 2 : 0
+        layer.borderColor = on ? resolved(Theme.accent) : nil
+    }
 
     /// The view drawing `tab`, for anchoring popovers and pickers to it.
     func view(for tab: Tab) -> NSView? { items[tab.id] }
@@ -281,10 +292,24 @@ extension TabStripView: TabItemViewDelegate {
     func tabItemDidDrag(_ item: TabItemView, event: NSEvent) {
         guard let drag, drag.item === item, let from = order.firstIndex(where: { $0 === item }) else { return }
         let point = convert(event.locationInWindow, from: nil)
-        let outside = point.y < bounds.minY - Self.tearOffDistance || point.y > bounds.maxY + Self.tearOffDistance
+        let landing = dropTarget?(NSEvent.mouseLocation)
+        let outside = landing != nil || point.y < bounds.minY - Self.tearOffDistance || point.y > bounds.maxY + Self.tearOffDistance
         if outside != isTearingOff {
             isTearingOff = outside
             item.alphaValue = outside ? 0.5 : 1
+            if !outside { endTearOffFeedback() }
+        }
+        if outside {
+            let caption = if landing != nil { "Release to move to this window" }
+                else if tabs.tabs.count > 1 { "Release to open in a new window" }
+                else { "Drop on another window’s tab bar" }
+            if ghost == nil { ghost = TearOffGhost(item: item, title: item.tab.displayTitle) }
+            ghost?.move(to: NSEvent.mouseLocation, caption: caption, joins: landing != nil)
+            if highlightedTarget !== landing {
+                highlightedTarget?.setDropHighlight(false)
+                landing?.setDropHighlight(true)
+                highlightedTarget = landing
+            }
         }
         guard !outside else { return }
         let mouseX = point.x
@@ -307,6 +332,7 @@ extension TabStripView: TabItemViewDelegate {
     func tabItemDidEndDrag(_ item: TabItemView) {
         item.layer?.zPosition = 0
         drag = nil
+        endTearOffFeedback()
         if isTearingOff {
             isTearingOff = false
             item.alphaValue = 1
@@ -320,10 +346,18 @@ extension TabStripView: TabItemViewDelegate {
         }
     }
 
+    private func endTearOffFeedback() {
+        ghost?.close()
+        ghost = nil
+        highlightedTarget?.setDropHighlight(false)
+        highlightedTarget = nil
+    }
+
     func tabItemMenu(_ item: TabItemView) -> NSMenu? { menuForTab?(item.tab) }
 
     func tabItemDidRequestClose(_ item: TabItemView) {
         drag = nil
+        endTearOffFeedback()
         onClose?(item.tab)
     }
 }
@@ -369,4 +403,91 @@ final class GuideButton: NSButton {
         toolTip = count == 1 ? "Show \(nearest.displayTitle)" : "\(count) more tabs to the \(direction). Show \(nearest.displayTitle)"
         setAccessibilityLabel(toolTip)
     }
+}
+
+
+/// A floating copy of the tab that follows the pointer while it is dragged out of its strip, with
+/// a line saying what letting go will do.
+@MainActor
+final class TearOffGhost {
+    private let panel: NSPanel
+    private let captionLabel = NSTextField(labelWithString: "")
+    private let captionPill = NSView()
+    private let tabSize: NSSize
+    private static let captionHeight: CGFloat = 24
+    private static let gap: CGFloat = 6
+
+    init(item: TabItemView, title: String) {
+        tabSize = item.bounds.size
+        let height = tabSize.height + Self.gap + Self.captionHeight
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: max(tabSize.width, 220), height: height),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+        panel.contentView = {
+            let view = NSView(frame: panel.contentRect(forFrameRect: panel.frame))
+            view.wantsLayer = true
+            return view
+        }()
+        let content = panel.contentView!
+
+        let tab = NSView(frame: NSRect(x: 0, y: Self.captionHeight + Self.gap, width: tabSize.width, height: tabSize.height))
+        tab.wantsLayer = true
+        tab.layer?.cornerRadius = 8
+        tab.layer?.masksToBounds = true
+        tab.layer?.backgroundColor = content.resolved(Theme.chromeSurface)
+        tab.layer?.borderWidth = 1
+        tab.layer?.borderColor = content.resolved(Theme.hairline)
+        if let rep = item.bitmapImageRepForCachingDisplay(in: item.bounds) {
+            item.cacheDisplay(in: item.bounds, to: rep)
+            let image = NSImage(size: tabSize)
+            image.addRepresentation(rep)
+            let view = NSImageView(frame: tab.bounds)
+            view.image = image
+            tab.addSubview(view)
+        }
+        content.addSubview(tab)
+        tab.shadow = {
+            let shadow = NSShadow()
+            shadow.shadowBlurRadius = 10
+            shadow.shadowOffset = NSSize(width: 0, height: -3)
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+            return shadow
+        }()
+
+        captionPill.wantsLayer = true
+        captionPill.layer?.cornerRadius = Self.captionHeight / 2
+        captionLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        captionLabel.lineBreakMode = .byClipping
+        captionPill.addSubview(captionLabel)
+        content.addSubview(captionPill)
+    }
+
+    /// Follows `screenPoint`, the pointer. `joins` is true over another window's tab bar.
+    private var content: NSView { panel.contentView! }
+
+    func move(to screenPoint: NSPoint, caption: String, joins: Bool) {
+        captionLabel.stringValue = caption
+        captionLabel.textColor = joins ? .white : Theme.textSecondary
+        captionLabel.sizeToFit()
+        let pillWidth = captionLabel.frame.width + 20
+        captionPill.frame = NSRect(x: 0, y: 0, width: pillWidth, height: Self.captionHeight)
+        captionLabel.frame.origin = NSPoint(x: 10, y: (Self.captionHeight - captionLabel.frame.height) / 2)
+        captionPill.layer?.backgroundColor = joins ? content.resolved(Theme.accent) : content.resolved(Theme.chromeSurface)
+        captionPill.layer?.borderWidth = joins ? 0 : 1
+        captionPill.layer?.borderColor = content.resolved(Theme.hairline)
+        var frame = panel.frame
+        frame.size.width = max(tabSize.width, pillWidth)
+        // The tab's center sits on the pointer; the caption hangs below it.
+        frame.origin = NSPoint(x: screenPoint.x - tabSize.width / 2,
+                               y: screenPoint.y - Self.captionHeight - Self.gap - tabSize.height / 2)
+        panel.setFrame(frame, display: true)
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    func close() { panel.orderOut(nil) }
 }

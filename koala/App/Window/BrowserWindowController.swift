@@ -117,6 +117,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         rootView.strip.onSelect = { [weak self] tab in self?.tabs.select(tab) }
         rootView.strip.onClose = { [weak self] tab in self?.close(tab) }
         rootView.strip.menuForTab = { [weak self] tab in self?.contextMenu(for: tab) }
+        rootView.strip.dropTarget = { [weak self] point in self?.dropTarget(at: point)?.rootView.strip }
         rootView.strip.onTearOff = { [weak self] tab, point in self?.tearOff(tab, at: point) }
         rootView.toolbar.addressField.onSubmit = { [weak self] text in self?.navigate(to: text) }
         rootView.toolbar.addressField.onCancel = { [weak self] in self?.focusPage() }
@@ -724,9 +725,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// A tab dragged out of the strip moves into the strip it was dropped on, or into a new window
     /// there. Tabs never move between private and regular windows: their data stores differ.
-    private func tearOff(_ tab: Tab, at point: NSPoint) {
-        let target = NSApp.orderedWindows.lazy.compactMap { $0.windowController as? BrowserWindowController }
+    private func dropTarget(at point: NSPoint) -> BrowserWindowController? {
+        NSApp.orderedWindows.lazy.compactMap { $0.windowController as? BrowserWindowController }
             .first { $0 !== self && $0.isPrivate == self.isPrivate && $0.rootView.strip.contains(screenPoint: point) }
+    }
+
+    private func tearOff(_ tab: Tab, at point: NSPoint) {
+        let target = dropTarget(at: point)
         // A window's only tab dropped nowhere stays put: the window is already where it is.
         guard target != nil || tabs.tabs.count > 1 else { return }
         release(tab)
@@ -1645,13 +1650,15 @@ final class BrowserRootView: NSView {
 
     func show(_ page: NSView, for tab: Tab, split: (NSView, Tab)?) {
         currentTab = tab
+        // A view that moved to another window (tear-off) is no longer ours to remove: this runs after
+        // the new window took it, and removing it then would leave that window's page blank.
         if current !== page {
-            current?.removeFromSuperview()
+            if current?.superview === content { current?.removeFromSuperview() }
             content.addSubview(page, positioned: .below, relativeTo: splitDivider)
             current = page
         }
         if splitView !== split?.0 {
-            splitView?.removeFromSuperview()
+            if splitView?.superview === content { splitView?.removeFromSuperview() }
             if let view = split?.0 { content.addSubview(view, positioned: .below, relativeTo: splitDivider) }
             splitView = split?.0
         }
