@@ -46,6 +46,8 @@ public protocol TabDelegate: AnyObject {
     /// A main-frame navigation committed (the URL changed for real) or finished loading.
     func tabDidCommitNavigation(_ tab: Tab)
     func tabDidFinishNavigation(_ tab: Tab)
+    /// The page set a new non-empty title after it committed (SPAs do this long after load).
+    func tabDidChangeTitle(_ tab: Tab)
     /// The page changed its icon links after it finished loading.
     func tabDidChangeIconLinks(_ tab: Tab)
     /// The pointer moved onto a link in the page, or off it (nil).
@@ -453,7 +455,15 @@ public final class Tab: NSObject, Identifiable {
             delegate?.tabDidChangeIconLinks(self)
         }
         observations = [
-            webView.observe(\.title) { [weak self] wv, _ in MainActor.assumeIsolated { self?.title = wv.title ?? "" } },
+            webView.observe(\.title) { [weak self] wv, _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let new = wv.title ?? ""
+                    guard new != self.title else { return }
+                    self.title = new
+                    if !new.isEmpty, !self.isShowingErrorPage { self.delegate?.tabDidChangeTitle(self) }
+                }
+            },
             webView.observe(\.url) { [weak self] wv, _ in MainActor.assumeIsolated { if let url = wv.url { self?.url = url } } },
             webView.observe(\.isLoading) { [weak self] wv, _ in MainActor.assumeIsolated { self?.isLoading = wv.isLoading } },
             webView.observe(\.estimatedProgress) { [weak self] wv, _ in MainActor.assumeIsolated { self?.progress = wv.estimatedProgress } },

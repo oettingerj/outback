@@ -1449,6 +1449,12 @@ extension BrowserWindowController: TabDelegate {
         Task { try? await services.history.updateTitle(url: url, title: title) }
     }
 
+    func tabDidChangeTitle(_ tab: Tab) {
+        guard !isPrivate, let url = tab.url else { return }
+        let title = tab.title
+        Task { try? await services.history.updateTitle(url: url, title: title) }
+    }
+
     func tabDidChangeIconLinks(_ tab: Tab) {
         guard !isPrivate else { return }
         services.refreshFavicon(for: tab)
