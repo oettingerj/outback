@@ -1,7 +1,7 @@
 import AppKit
 import Eucalyptus
 
-/// What a blank tab shows behind the command bar that opens over its address field: the
+/// What a blank tab shows behind the suggestions that open around its address field: the
 /// chrome surface, empty.
 final class BlankPageView: NSView {
     override init(frame: NSRect) {

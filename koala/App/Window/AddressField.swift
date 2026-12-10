@@ -25,6 +25,7 @@ final class AddressField: NSView {
     var onTextChange: ((String, TextEdit) -> String?)?
     var onMoveSelection: ((Int) -> Bool)?
     var onSubmitSelection: ((_ newTab: Bool) -> Bool)?
+    var onBeginEditing: (() -> Void)?
     var onEndEditing: (() -> Void)?
     var onCancel: (() -> Void)?
 
@@ -137,8 +138,8 @@ final class AddressField: NSView {
         needsDisplay = true
         DispatchQueue.main.async { [weak self] in self?.field.currentEditor()?.selectAll(nil) }
         completer.reset()
-        // Focusing offers no suggestions: a page URL has nothing to suggest, and a new tab opens the
-        // command bar over this field instead. Typing opens the list.
+        // The controller opens the zero state around the field; typing replaces it.
+        onBeginEditing?()
     }
 
     private func endEditing() {

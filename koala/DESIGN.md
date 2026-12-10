@@ -304,14 +304,14 @@ The window is a fixed vertical stack: tab strip (40pt, the native compact titleb
 
 Tabs run 120 to 200pt wide with 4pt gaps and a centered 16pt hairline separator between unselected neighbors; pinned tabs are 40pt icon-only. Past the minimum width the strip scrolls whole tabs and shows a guide word at each overflowing edge. The toolbar holds back, forward, reload at left (28pt buttons, 2pt apart, 8pt from the edge), the flexing address field, then the right cluster.
 
-Spacing is a 4pt grid for structure (row heights, gaps, insets of 4, 8, 12, 16, 20pt) with 2pt half steps inside controls (2pt between buttons, 6pt list padding, 10pt and 14pt control insets). Popovers pad 14pt; sheets pad 20pt. The Settings page is a centered 680pt column with a 20pt minimum gutter: 24pt above the title and above the first section, 40pt between sections and before the footer, 40pt at the end. The command bar is 820pt wide (window width minus 48pt when narrower), centered, 12pt below the chrome (over the address field on a blank tab); below 720pt it drops its preview pane. Peek insets its card 7% of width (min 24pt) and 5% of height (min 16pt). Split view divides the content with a 1pt hairline.
+Spacing is a 4pt grid for structure (row heights, gaps, insets of 4, 8, 12, 16, 20pt) with 2pt half steps inside controls (2pt between buttons, 6pt list padding, 10pt and 14pt control insets). Popovers pad 14pt; sheets pad 20pt. The Settings page is a centered 680pt column with a 20pt minimum gutter: 24pt above the title and above the first section, 40pt between sections and before the footer, 40pt at the end. The command bar is 820pt wide (window width minus 48pt when narrower), centered, 12pt below the chrome; below 720pt it drops its preview pane. Peek insets its card 7% of width (min 24pt) and 5% of height (min 16pt). Split view divides the content with a 1pt hairline.
 
 ## Elevation & Depth
 
-Koala is flat. Docked chrome conveys depth only by tonal step: strip ground sits one or two ramp steps below the chrome surface, and the selected tab shares the toolbar's surface so the two read as one plane. Floating surfaces (command bar, address dropdown) are opaque chrome surface with a 1px hairline border and the standard macOS window shadow. Peek separates from the page with a scrim of text-primary at 18% opacity behind a hairline-bordered card.
+Koala is flat. Docked chrome conveys depth only by tonal step: strip ground sits one or two ramp steps below the chrome surface, and the selected tab shares the toolbar's surface so the two read as one plane. Floating surfaces (command bar, address dropdown) are opaque chrome surface with a 1px hairline border and the standard macOS window shadow; the address dropdown draws an equivalent shadow itself, since the window's would fall over the field through its cut-out. Peek separates from the page with a scrim of text-primary at 18% opacity behind a hairline-bordered card.
 
 ### Shadow Vocabulary
-- **Floating panel** (system `NSWindow.hasShadow`): command bar and address dropdown only.
+- **Floating panel** (system `NSWindow.hasShadow`): command bar only; the address dropdown draws its own (black 22%, 12pt blur, 8pt down).
 
 ### Named Rules
 **The Floating-Only Shadow Rule.** Shadow belongs only to surfaces that float above the page. Docked chrome, tabs, chips, buttons, and panels never cast one.
@@ -344,8 +344,8 @@ The overflow edge of a scrolling strip: a 9pt semibold drawn chevron in tertiary
 The primary action of the window.
 - **Resting:** field well, 6pt, 28pt tall, 10pt inset; host in 13pt primary, path in 12pt tertiary mono; a bookmark star at the trailing edge (tertiary, teal when filled).
 - **Editing:** editing-field fill and a 1.5pt teal ring and a teal caret; the full URL, all selected; the star hides.
-- **Dropdown:** the command bar's sectioned list in a 10pt floating panel with a hairline border, as wide as the field; a field 720pt or wider also shows the preview pane. Focusing the field on a page opens nothing; typing opens the list.
-- **Blank tab:** ⌘T, ⌘L on a blank tab, and a new window open the full command bar over the address field instead of the dropdown: its 52pt query row centered on the field, at least the field's width plus 8pt each side and grown toward 820pt where the window allows, with the zero state, commands, and preview pane. Picking a page opens it in the blank tab. Behind it the tab shows plain chrome surface.
+- **Dropdown:** focusing the address field (a click, ⌘L, ⌘T, a new window) opens the command bar's sectioned list around the field: one 10pt surface centered on the field, at least the field's width plus 8pt each side and grown toward 820pt where the window allows, with the field itself showing through a cut-out in its top band, then a hairline and the list, with the preview pane from 720pt. Focus shows the zero state and commands; typing replaces them, and stays in the real field. Its shadow is drawn, not the window's, so none falls over the field. Picking a page opens it in the current tab; ⌘↩ opens a new one.
+- **Blank tab:** plain chrome surface behind the dropdown.
 
 ### Command Bar
 - **Container:** 820pt, so the list and its preview fit side by side and the width never changes while typing; 10pt radius, chrome surface, 1px hairline border, system shadow; 16pt query field with an 18pt search glyph, a hairline under the field. The list scrolls past 520pt; reaching a section's first row by keyboard scrolls its header into view.

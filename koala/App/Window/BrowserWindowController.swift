@@ -128,6 +128,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             addressDropdown.update(query: text, edit: edit, anchor: field)
             return addressDropdown.model.inline?.text
         }
+        // Focusing the field opens the zero state, commands, and preview around it.
+        field.onBeginEditing = { [weak self, weak field] in
+            guard let self, let field else { return }
+            services.commands = MenuCommands.collect()
+            addressDropdown.update(query: "", edit: .other, anchor: field)
+        }
         addressDropdown.model.onLeaveCompletion = { [weak field] in field?.clearCompletion() }
         field.onMoveSelection = { [weak self] step in self?.addressDropdown.moveSelection(by: step) ?? false }
         field.onSubmitSelection = { [weak self] newTab in self?.addressDropdown.activateSelected(newTab: newTab) ?? false }
@@ -146,7 +152,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             tabs.select(at: snapshot.selectedIndex ?? 0)
         } else {
             openTab(url: initialURL, select: true)
-            if initialURL == nil { showNewTabCommandBar() }
+            if initialURL == nil { focusAddressField() }
         }
 
         selectionObservation = ObservationLoop { [weak self] in self?.showSelectedTab() }
@@ -878,22 +884,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if let tab = tabs.selected { duplicate(tab) }
     }
 
-    /// ⌘T and the strip's + button: a blank tab with the command bar open over its address field.
+    /// ⌘T and the strip's + button: a blank tab with its address field focused.
     @objc func newTab(_ sender: Any?) {
         openTab(url: nil, select: true)
-        showNewTabCommandBar()
-    }
-
-    /// The full command bar (zero state, commands, preview) over the address field of a blank tab.
-    /// Falls back to the plain address field while the window isn't on screen yet.
-    private func showNewTabCommandBar() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let window else { return }
-            guard window.isVisible, tabs.focused?.isHome == true else { return rootView.toolbar.addressField.focus() }
-            restoreCommandBarHandler()
-            services.commands = MenuCommands.collect()
-            commandBar.show(over: window, chromeHeight: rootView.chromeHeight, anchor: rootView.toolbar.addressField)
-        }
+        focusAddressField()
     }
 
     /// ⌘K opens the command bar; picking a page opens it in a new tab.
@@ -952,10 +946,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// ⌘L: on a blank tab the command bar opens over the field, as it does for a new tab.
-    @objc func openLocation(_ sender: Any?) {
-        if tabs.focused?.isHome == true { showNewTabCommandBar() } else { focusAddressField() }
-    }
+    @objc func openLocation(_ sender: Any?) { focusAddressField() }
     @objc func goBack(_ sender: Any?) { tabs.focused?.goBack() }
     @objc func goForward(_ sender: Any?) { tabs.focused?.goForward() }
     @objc func reloadPage(_ sender: Any?) {

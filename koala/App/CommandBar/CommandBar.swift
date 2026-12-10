@@ -16,8 +16,6 @@ final class CommandBar: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let divider = NSView()
     private let list: NSHostingView<SuggestionList>
     private weak var parent: NSWindow?
-    /// The address field the bar opens over on a blank tab; nil when it floats below the chrome.
-    private weak var anchor: NSView?
     private var heightObservation: ObservationLoop?
 
     var onActivate: ((Suggestion, _ newTab: Bool) -> Void)?
@@ -77,14 +75,9 @@ final class CommandBar: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// below the chrome rather than over it.
     private var chromeHeight: CGFloat = 104
 
-    /// With `anchor`, the bar opens over that view (a blank tab's address field) instead of
-    /// floating below the chrome, and picking a page opens it in the blank tab.
-    func show(over window: NSWindow, chromeHeight: CGFloat, placeholder: String = CommandBar.defaultPlaceholder,
-              anchor: NSView? = nil) {
+    func show(over window: NSWindow, chromeHeight: CGFloat, placeholder: String = CommandBar.defaultPlaceholder) {
         parent = window
-        self.anchor = anchor
         self.chromeHeight = chromeHeight
-        list.rootView.opensInNewTab = anchor == nil
         field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
             .font: NSFont.systemFont(ofSize: 16), .foregroundColor: Theme.textTertiary,
         ])
@@ -121,9 +114,6 @@ final class CommandBar: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func resize() {
         guard let parent else { return }
-        if let anchor, anchor.window === parent {
-            return resize(over: screenFrame(of: anchor), in: parent.frame)
-        }
         let width = min(Self.width, parent.frame.width - 48)
         let preview = width >= SuggestionMetrics.previewThreshold
         if preview != showsPreview {
@@ -135,27 +125,6 @@ final class CommandBar: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let height = Self.fieldHeight + (listHeight == 0 ? 0 : listHeight + 1)
         let top = parent.frame.maxY - chromeHeight - 12
         let x = parent.frame.midX - width / 2
-        panel.setFrame(NSRect(x: x.rounded(), y: (top - height).rounded(), width: width, height: height), display: true)
-    }
-
-    private func screenFrame(of view: NSView) -> NSRect {
-        view.window?.convertToScreen(view.convert(view.bounds, to: nil)) ?? .zero
-    }
-
-    /// Covers the address field: the bar's input row centered on it, at least as wide as the
-    /// field, and grown toward the full bar width where the window has room.
-    private func resize(over field: NSRect, in window: NSRect) {
-        let width = min(max(field.width + 16, min(Self.width, window.width - 48)), window.width - 16)
-        let preview = width >= SuggestionMetrics.previewThreshold
-        if preview != showsPreview {
-            showsPreview = preview
-            model.loadsFacts = preview
-            list.rootView.showsPreview = preview
-        }
-        let listHeight = model.listHeight(showingPreview: preview)
-        let height = Self.fieldHeight + (listHeight == 0 ? 0 : listHeight + 1)
-        let top = field.midY + Self.fieldHeight / 2
-        let x = min(max(field.minX - 8, window.minX + 8), window.maxX - 8 - width)
         panel.setFrame(NSRect(x: x.rounded(), y: (top - height).rounded(), width: width, height: height), display: true)
     }
 
