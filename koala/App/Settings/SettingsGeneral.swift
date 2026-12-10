@@ -34,19 +34,6 @@ enum SettingEntries {
         terms: ["downloads", "folder", "save", "files", "location"])
     static let general = [searchEngine, suggestions, defaultBrowser, startup, restoreWithin, tabSleep, downloads]
 
-    static let githubAccount = SettingEntry(
-        id: "github-account", section: .github, title: "Account",
-        terms: ["sign in", "sign out", "login", "token", "review queue"])
-    static let dockBadge = SettingEntry(
-        id: "dock-badge", section: .github, title: "Show review count on Dock icon",
-        detail: "Pull requests waiting on your review.",
-        terms: ["badge", "dock", "notifications", "review queue", "count"])
-    static let pullSummaries = SettingEntry(
-        id: "pull-summaries", section: .github, title: "Summarize pull requests",
-        detail: "Apple Intelligence writes what each pull request on Reviews is about. It runs on this Mac, and pull request text never leaves it.",
-        terms: ["apple intelligence", "ai", "summary", "reviews", "description", "on-device"])
-    static let github = [githubAccount, dockBadge, pullSummaries]
-
     static let importData = SettingEntry(
         id: "import", section: .data, title: "Import",
         detail: "Bookmarks and history from a Chrome or Brave profile. For Arc or Safari, choose their bookmarks file.",
@@ -181,102 +168,6 @@ struct GeneralSettings: View {
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         isDefault = handler?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
     }
-}
-
-// MARK: GitHub
-
-struct GitHubSettings: View {
-    @Bindable private var github = GitHubService.shared
-    @Bindable private var summarizer = PullSummarizer.shared
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SettingsRowFrame(SettingEntries.githubAccount) { account }
-            SettingRow(SettingEntries.dockBadge) {
-                Toggle("Show review count on Dock icon", isOn: $github.showsDockBadge).settingsSwitch()
-            }
-            summaries
-        }
-    }
-
-    /// Off and disabled where Apple Intelligence can't run, with the reason under the detail.
-    private var summaries: some View {
-        let unavailable: String? = if case .unavailable(let reason) = summarizer.availability { reason } else { nil }
-        return SettingRow(SettingEntries.pullSummaries) {
-            VStack(alignment: .leading, spacing: 3) {
-                SettingDetail(text: SettingEntries.pullSummaries.detail)
-                if let unavailable { SettingDetail(text: unavailable) }
-            }
-        } control: {
-            Toggle("Summarize pull requests", isOn: unavailable == nil ? $summarizer.isEnabled : .constant(false))
-                .settingsSwitch().disabled(unavailable != nil)
-        }
-    }
-
-    private var account: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                avatar
-                VStack(alignment: .leading, spacing: 3) {
-                    if github.isSignedIn {
-                        SettingTitle(github.account.map { $0.name ?? $0.login } ?? "Signed in to GitHub", weight: .semibold)
-                        HStack(spacing: 8) {
-                            if let login = github.account?.login {
-                                Text("@\(login)").font(.mono(size: 11)).foregroundStyle(settingsSecondary)
-                                    .textSelection(.enabled)
-                            }
-                            Text(queueSummary).font(.system(size: 11).monospacedDigit()).foregroundStyle(settingsTertiary)
-                        }
-                    } else {
-                        SettingTitle("Not signed in", weight: .semibold)
-                        SettingDetail(text: "Sign in to see PR and CI status in tabs, and to fill your review queue.")
-                    }
-                }
-                Spacer(minLength: 16)
-                if github.isSignedIn {
-                    Button("Sign Out") { github.signOut() }
-                } else {
-                    Button("Sign In…") {
-                        NSApp.sendAction(#selector(BrowserWindowController.signInToGitHub(_:)), to: nil, from: nil)
-                    }
-                    .buttonStyle(SettingsPrimaryButtonStyle())
-                }
-            }
-            if let error = github.lastError {
-                Text(error).font(.system(size: 11)).foregroundStyle(settingsFail).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("GitHub account")
-    }
-
-    private var avatar: some View {
-        Group {
-            if let url = github.account?.avatarURL {
-                AsyncImage(url: url) { image in
-                    image.resizable().interpolation(.high)
-                } placeholder: {
-                    Color(nsColor: Theme.fieldFill)
-                }
-            } else {
-                Image(systemName: "person.crop.circle")
-                    .font(.system(size: 30, weight: .light)).foregroundStyle(settingsTertiary)
-            }
-        }
-        .frame(width: 40, height: 40)
-        .clipShape(Circle())
-        .overlay { Circle().strokeBorder(Color(nsColor: Theme.hairline), lineWidth: 1) }
-        .accessibilityHidden(true)
-    }
-
-    private var queueSummary: String {
-        switch github.queue.count {
-        case 0: "Review queue is clear"
-        case 1: "1 in your review queue"
-        case let count: "\(count) in your review queue"
-        }
-    }
-
 }
 
 // MARK: Browsing data

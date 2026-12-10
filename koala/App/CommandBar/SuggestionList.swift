@@ -121,7 +121,7 @@ struct SuggestionRow: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var isURL: Bool { [.history, .bookmark, .tab, .github, .closed].contains(row.kind) }
+    private var isURL: Bool { [.history, .bookmark, .tab, .closed].contains(row.kind) }
 
     private var subtitleText: String? {
         switch row.kind {
@@ -157,7 +157,7 @@ struct SuggestionRow: View {
     }
 }
 
-/// A row's icon: a GitHub pull request or issue's live state, else the favicon, else a symbol.
+/// A row's icon: the favicon, else a symbol.
 struct SuggestionIcon: View {
     let row: Suggestion
     let icon: NSImage?
@@ -167,25 +167,10 @@ struct SuggestionIcon: View {
     var body: some View {
         content
             .frame(width: size, height: size)
-            .overlay(alignment: .bottomTrailing) {
-                if let color = status.flatMap({ GitHubStyle.color($0.checks) }) {
-                    // The tab strip's checks dot, ringed in the panel surface.
-                    Circle().fill(Color(nsColor: color))
-                        .frame(width: 7, height: 7)
-                        .overlay(Circle().strokeBorder(Color(nsColor: Theme.chromeSurface), lineWidth: 1.5).padding(-1.5))
-                        .offset(x: 2, y: 2)
-                }
-            }
-    }
-
-    private var status: GitHubStatus? {
-        GitHubService.shared.status(for: row.pageURL)
     }
 
     @ViewBuilder private var content: some View {
-        if let status, let image = GitHubStyle.image(status.state, size: size * 0.75) {
-            Image(nsImage: image)
-        } else if let icon, let appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua) {
+        if let icon, let appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua) {
             // Template-tinted when FaviconContrast turns a dark glyph light for dark chrome.
             Image(nsImage: FaviconContrast.displayImage(icon, for: appearance))
                 .resizable()
@@ -206,7 +191,6 @@ struct SuggestionIcon: View {
         case .command: "command"
         case .bookmark: "star"
         case .history: "clock"
-        case .github: "arrow.triangle.pull"
         case .closed: "arrow.uturn.backward"
         }
     }

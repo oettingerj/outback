@@ -6,9 +6,3 @@ import SwiftUI
 protocol SearchablePage: NSView {
     func focusSearch()
 }
-
-/// A native page whose content ⌘R refreshes (Reviews), instead of reloading a web view.
-@MainActor
-protocol RefreshablePage: NSView {
-    func refresh()
-}

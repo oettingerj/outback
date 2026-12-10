@@ -80,12 +80,6 @@ import Testing
         #expect(rows.first?.subtitle == "Search crates.io")
     }
 
-    @Test func githubShorthandLeads() {
-        let rows = engine().localResults(for: "swiftlang/swift#42")
-        #expect(rows.first?.kind == .github)
-        #expect(rows.first?.action == .open(URL(string: "https://github.com/swiftlang/swift/pull/42")!))
-    }
-
     @Test func knownHostCompletesBeforeSearch() {
         let e = engine()
         e.noteVisit(host: "github.com")
@@ -147,7 +141,7 @@ import Testing
 
     @Test func remoteSectionsSortAfterLocal() {
         let local: [Suggestion.Section] = [.top, .tabs, .bookmarks, .commands]
-        let remote: [Suggestion.Section] = [.github, .history, .suggestions]
+        let remote: [Suggestion.Section] = [.history, .suggestions]
         #expect(local.allSatisfy { l in remote.allSatisfy { l < $0 } })
     }
 

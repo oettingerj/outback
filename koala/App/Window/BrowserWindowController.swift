@@ -146,7 +146,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             tabs.select(at: snapshot.selectedIndex ?? 0)
         } else {
             openTab(url: initialURL, select: true)
-            if initialURL == nil { focusAddressField() }
+            if initialURL == nil { showNewTabCommandBar() }
         }
 
         selectionObservation = ObservationLoop { [weak self] in self?.showSelectedTab() }
@@ -164,98 +164,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         rootView.findBar.target = { [weak self] in self?.tabs.focused?.webView }
     }
 
-    // MARK: GitHub
-
-    private var github: GitHubService { .shared }
     private let popover = PopoverPresenter()
-    private var signInPanel: NSPanel?
-
-    @objc func showGitHubContext(_ sender: Any?) {
-        guard let tab = tabs.focused, let page = GitHubURL(tab.url) else { return }
-        let view = GitHubContextPopover(github: page, status: github.status(for: tab.url), isSignedIn: github.isSignedIn) { [weak self] action in
-            self?.popover.close()
-            self?.performGitHub(action, page: page)
-        }
-        GitHubHosting.show(view, in: popover, from: rootView.toolbar.addressField)
-    }
-
-    @objc func showReviewQueue(_ sender: Any?) {
-        let view = ReviewQueuePopover(items: github.queue, isSignedIn: github.isSignedIn,
-                                      open: { [weak self] url in self?.popover.close(); self?.openTab(url: url, select: true, opener: self?.tabs.selected) },
-                                      signIn: { [weak self] in self?.popover.close(); self?.signInToGitHub(nil) })
-        GitHubHosting.show(view, in: popover, from: rootView.toolbar.queueButton)
-    }
-
-    /// A child panel rather than a sheet: the verification page opens as a tab in this window,
-    /// and a sheet would block it while the code still has to be entered.
-    @objc func signInToGitHub(_ sender: Any?) {
-        guard let window else { return }
-        if let signInPanel { signInPanel.makeKeyAndOrderFront(nil); return }
-        let view = GitHubSignInView(model: GitHubSignIn(), openURL: { [weak self] url in self?.openTab(url: url, select: true) },
-                                    dismiss: { [weak self] in self?.closeSignInPanel() })
-        let panel = NSPanel(contentViewController: GitHubHosting.signInPanel(view))
-        panel.styleMask = [.titled, .fullSizeContentView]
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isMovableByWindowBackground = true
-        panel.becomesKeyOnlyIfNeeded = false
-        let frame = window.frame
-        panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - 90))
-        window.addChildWindow(panel, ordered: .above)
-        panel.makeKeyAndOrderFront(nil)
-        signInPanel = panel
-    }
-
-    private func closeSignInPanel() {
-        guard let signInPanel else { return }
-        window?.removeChildWindow(signInPanel)
-        signInPanel.orderOut(nil)
-        self.signInPanel = nil
-    }
-
-    @objc func signOutOfGitHub(_ sender: Any?) { github.signOut() }
-
-    @objc func copyPermalink(_ sender: Any?) {
-        guard let page = GitHubURL(tabs.focused?.url) else { return }
-        performGitHub(.copyPermalink, page: page)
-    }
-
-    /// Opens the first failing check's page; for GitHub Actions that is the job's log.
-    @objc func openFailingCheck(_ sender: Any?) {
-        guard let url = failingCheckURL else { return NSSound.beep() }
-        openTab(url: url, select: true, opener: tabs.focused)
-    }
-
-    private var failingCheckURL: URL? {
-        github.status(for: tabs.focused?.url)?.checkRuns.first { $0.result == .failing }?.url
-    }
-
-    @objc func copyCheckoutCommand(_ sender: Any?) {
-        guard let page = GitHubURL(tabs.focused?.url), case .pullRequest(let number) = page.kind else { return }
-        performGitHub(.copyCheckout(number), page: page)
-    }
-
-    private func performGitHub(_ action: GitHubContextPopover.Action, page: GitHubURL) {
-        switch action {
-        case .copyBranch(let branch):
-            copyString(branch)
-        case .copyCheckout(let number):
-            copyString("gh pr checkout \(number) --repo \(page.slug)")
-        case .copyPermalink:
-            guard case .blob(let ref, _, _) = page.kind else { return }
-            Task {
-                // Already a SHA: no lookup needed.
-                let sha = ref.count == 40 && ref.allSatisfy(\.isHexDigit) ? ref
-                    : try? await github.client.resolveSHA(owner: page.owner, repo: page.repo, ref: ref)
-                guard let sha, let url = page.permalink(sha: sha) else { return NSSound.beep() }
-                Pasteboard.copy(url: url, title: "")
-            }
-        case .signIn:
-            signInToGitHub(nil)
-        case .open(let url):
-            openTab(url: url, select: true, opener: tabs.focused)
-        }
-    }
 
     private func copyString(_ string: String) {
         NSPasteboard.general.clearContents()
@@ -770,11 +679,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// A tab swaps its web view when it moves between the web and an extension's pages, or to a native page.
     private weak var shownWebView: NSView?
     private weak var shownSplitWebView: NSView?
-    /// Hosting views for tabs showing a native page (Settings, or the home page of a blank tab),
+    /// Hosting views for tabs showing a native page (Settings, or the empty page of a blank tab),
     /// kept while the tab shows that page.
     private var nativeViews: [Tab.ID: (page: KoalaPage?, view: NSView)] = [:]
 
-    /// The view that shows `tab`: its native page, the home page while it is blank, or its web view
+    /// The view that shows `tab`: its native page, an empty page while it is blank, or its web view
     /// (created on first use).
     private func pageView(for tab: Tab) -> NSView {
         let page = tab.page
@@ -791,22 +700,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         case .settings: SettingsPage.host()
         case .history: HistoryHostingView.make(open: open)
         case .bookmarks: BookmarksHostingView.make(open: open)
-        case nil: HomeHostingView.make { [weak self] url, target in
-            switch target {
-            case .newTab: _ = self?.openTab(url: url, select: true, opener: self?.tabs.selected)
-            case .backgroundTab: self?.openBookmark(url, newTab: true)
-            case .here: self?.openBookmark(url, newTab: false)
-            }
-        }
+        case nil: BlankPageView()
         }
         nativeViews[tab.id] = (page, view)
         return view
-    }
-
-    /// The home page in view, when the focused tab is blank.
-    private var shownHome: RefreshablePage? {
-        guard let tab = tabs.focused, tab.isHome else { return nil }
-        return nativeViews[tab.id]?.view as? RefreshablePage
     }
 
     /// Apart from `showSelectedTab` so title changes while a page loads don't re-run it.
@@ -981,10 +878,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if let tab = tabs.selected { duplicate(tab) }
     }
 
-    /// ⌘T and the strip's + button: a blank tab with the address field focused.
+    /// ⌘T and the strip's + button: a blank tab with the command bar open over its address field.
     @objc func newTab(_ sender: Any?) {
         openTab(url: nil, select: true)
-        focusAddressField()
+        showNewTabCommandBar()
+    }
+
+    /// The full command bar (zero state, commands, preview) over the address field of a blank tab.
+    /// Falls back to the plain address field while the window isn't on screen yet.
+    private func showNewTabCommandBar() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window else { return }
+            guard window.isVisible, tabs.focused?.isHome == true else { return rootView.toolbar.addressField.focus() }
+            restoreCommandBarHandler()
+            services.commands = MenuCommands.collect()
+            commandBar.show(over: window, chromeHeight: rootView.chromeHeight, anchor: rootView.toolbar.addressField)
+        }
     }
 
     /// ⌘K opens the command bar; picking a page opens it in a new tab.
@@ -1029,13 +938,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         copyMarkdownLink(url, title: tab.displayTitle)
     }
 
-    /// GitHub links read as references: "owner/repo#123: Title".
     private func copyMarkdownLink(_ url: URL, title: String) {
-        var text = title
-        if let page = GitHubURL(url), let number = page.number {
-            text = "\(page.slug)#\(number): " + (github.status(for: url)?.title ?? GitHubURL.itemTitle(fromPageTitle: text))
-        }
-        copyString(markdownLink(title: text, url: url))
+        copyString(markdownLink(title: title, url: url))
     }
 
     /// ⌘W closes the focused side of a split first, then the tab.
@@ -1048,24 +952,23 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    @objc func openLocation(_ sender: Any?) { focusAddressField() }
+    /// ⌘L: on a blank tab the command bar opens over the field, as it does for a new tab.
+    @objc func openLocation(_ sender: Any?) {
+        if tabs.focused?.isHome == true { showNewTabCommandBar() } else { focusAddressField() }
+    }
     @objc func goBack(_ sender: Any?) { tabs.focused?.goBack() }
     @objc func goForward(_ sender: Any?) { tabs.focused?.goForward() }
-    /// On the home page ⌘R refreshes what it shows; a blank tab has nothing else to reload.
     @objc func reloadPage(_ sender: Any?) {
-        if let home = shownHome { return home.refresh() }
         tabs.focused?.reload()
     }
 
     @objc func hardReload(_ sender: Any?) {
-        if let home = shownHome { return home.refresh() }
         tabs.focused?.reload(fromOrigin: true)
     }
     @objc func stopLoading(_ sender: Any?) { tabs.focused?.stop() }
 
     @objc func reloadOrStop(_ sender: Any?) {
         guard let tab = tabs.focused else { return }
-        if let home = shownHome { return home.refresh() }
         if tab.isLoading { tab.stop() } else { tab.reload() }
     }
 
@@ -1099,17 +1002,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         case #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(actualSize(_:)), #selector(printPage(_:)), #selector(viewSource(_:)):
             return tabs.focused.map { $0.page == nil && !$0.isHome } ?? false
         case #selector(selectTabByNumber(_:)): return item.tag == 9 ? !tabs.tabs.isEmpty : item.tag <= tabs.tabs.count
-        case #selector(copyPermalink(_:)):
-            if case .blob = GitHubURL(tabs.focused?.url)?.kind { return true }
-            return false
-        case #selector(showGitHubContext(_:)):
-            return GitHubURL(tabs.focused?.url) != nil
-        case #selector(copyCheckoutCommand(_:)):
-            if case .pullRequest = GitHubURL(tabs.focused?.url)?.kind { return true }
-            return false
-        case #selector(openFailingCheck(_:)): return failingCheckURL != nil
-        case #selector(signInToGitHub(_:)): return !github.isSignedIn
-        case #selector(signOutOfGitHub(_:)): return github.isSignedIn
         case #selector(findNext(_:)), #selector(findPrevious(_:)):
             return !rootView.findBar.query.isEmpty
         case #selector(separateSplit(_:)), #selector(closeSplitPane(_:)):
@@ -1151,7 +1043,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         for session in devSessions.values { session.close() }
         for controller in detachedTools.values { controller.onClose = nil; controller.close() }
         detachedTools.removeAll(); devSessions.removeAll()
-        closeSignInPanel()
         if !isPrivate, !isDisposable, tabs.tabs.count > 0 {
             if tabs.tabs.count == 1, let tab = tabs.tabs.first {
                 services.remember(.tab(tab.snapshot, index: 0))
@@ -1430,7 +1321,6 @@ extension BrowserWindowController: TabDelegate {
         guard !isPrivate, let url = tab.url else { return }
         let typed = tab.nextNavigationIsTyped
         services.suggestions.noteVisit(url: url, typed: typed)
-        if GitHubURL(url)?.number != nil { github.refreshSoon() }
         ExtensionsHost.shared.didChange([.URL, .loading], for: tab)
         let title = tab.title
         Task { try? await services.history.recordVisit(url: url, title: title, typed: typed) }

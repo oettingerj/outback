@@ -137,8 +137,8 @@ final class AddressField: NSView {
         needsDisplay = true
         DispatchQueue.main.async { [weak self] in self?.field.currentEditor()?.selectAll(nil) }
         completer.reset()
-        // Focusing offers no suggestions: a page URL has nothing to suggest, and a new tab's home page
-        // is the zero state. Typing opens the list.
+        // Focusing offers no suggestions: a page URL has nothing to suggest, and a new tab opens the
+        // command bar over this field instead. Typing opens the list.
     }
 
     private func endEditing() {

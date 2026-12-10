@@ -48,13 +48,6 @@ struct SuggestionPreview: View {
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let detail {
-                    Text(detail)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color(nsColor: Theme.textSecondary))
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
         .padding(14)
@@ -66,13 +59,6 @@ struct SuggestionPreview: View {
         if let url = row.pageURL { return DisplayURL(url) }
         if case .open(let url) = row.action { return DisplayURL(url) }
         return nil
-    }
-
-    /// A line of prose the row carries that isn't a URL: a repository's description, or a
-    /// queue item's reason.
-    private var detail: String? {
-        guard row.kind == .github, let subtitle = row.subtitle, URL(string: subtitle)?.scheme == nil else { return nil }
-        return subtitle == row.title ? nil : subtitle
     }
 
     // MARK: Facts
@@ -99,14 +85,6 @@ struct SuggestionPreview: View {
         default:
             break
         }
-        let github = GitHubService.shared
-        if let status = github.status(for: row.pageURL) {
-            rows += githubFacts(status)
-        } else if github.isStatusPending(for: row.pageURL) {
-            // Held open while the state loads, so the grid doesn't shift when it arrives.
-            rows.append(Fact(label: "State", value: Text(" ")))
-            rows.append(Fact(label: "Checks", value: Text(" ")))
-        }
         guard row.pageURL != nil, let facts, facts.id == row.id else { return rows }
         if row.kind == .tab {
             rows.append(Fact(label: "Tab", value: Text("Open")))
@@ -126,40 +104,6 @@ struct SuggestionPreview: View {
                 .foregroundStyle(Color(nsColor: Theme.textTertiary))))
         }
         return rows
-    }
-
-    private func githubFacts(_ status: GitHubStatus) -> [Fact] {
-        var rows: [Fact] = []
-        let glyph = GitHubStyle.glyph(status.state)
-        let state = GitHubStyle.image(status.state, size: 11).map { Text("\(Image(nsImage: $0)) ") } ?? Text("")
-        rows.append(Fact(label: "State", value: Text("\(state)\(Self.stateWord(status.state))"), help: glyph.label))
-        if !status.checkRuns.isEmpty, let color = GitHubStyle.color(status.checks) {
-            let passing = status.checkRuns.filter { $0.result == .passing }.count
-            let failing = status.checkRuns.filter { $0.result == .failing }.count
-            var words = "\(passing) of \(status.checkRuns.count) passing"
-            if failing > 0 { words += ", \(failing) failing" }
-            rows.append(Fact(label: "Checks", value: Text("\(Text(Image(systemName: "circle.fill")).font(.system(size: 7)).foregroundStyle(Color(nsColor: color)))\(Text("  " + words).font(.system(size: 12).monospacedDigit()))")))
-        }
-        if let head = status.headRef, let base = status.baseRef {
-            rows.append(Fact(label: "Branch", value: Text("""
-                \(Text(head).font(.mono(size: 11)))\
-                \(Text("  →  ").foregroundStyle(Color(nsColor: Theme.textTertiary)))\
-                \(Text(base).font(.mono(size: 11)).foregroundStyle(Color(nsColor: Theme.textSecondary)))
-                """)))
-        }
-        let review = GitHubStyle.reviewSummary(status)
-        if !review.isEmpty { rows.append(Fact(label: "Review", value: Text(review))) }
-        return rows
-    }
-
-    private static func stateWord(_ state: GitHubStatus.State) -> String {
-        switch state {
-        case .open, .issueOpen: "Open"
-        case .draft: "Draft"
-        case .merged: "Merged"
-        case .closed: "Closed"
-        case .issueClosed(let completed): completed ? "Closed" : "Closed as not planned"
-        }
     }
 
     // MARK: Footer

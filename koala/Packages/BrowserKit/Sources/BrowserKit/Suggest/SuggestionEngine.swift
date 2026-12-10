@@ -3,14 +3,14 @@ import GRDB
 
 public struct Suggestion: Identifiable, Equatable, Sendable {
     public enum Kind: Sendable, Equatable {
-        case navigate, search, keyword, tab, command, bookmark, history, web, github, closed
+        case navigate, search, keyword, tab, command, bookmark, history, web, closed
     }
 
     /// Where a row sits in the list. Local sections sort before remote ones, so rows that
     /// stream in afterwards land below everything already shown.
     public enum Section: Int, Sendable, Equatable, Comparable {
-        case top, tabs, bookmarks, commands, github, history, suggestions
-        case reviewQueue, recentlyClosed, frequent
+        case top, tabs, bookmarks, commands, history, suggestions
+        case recentlyClosed, frequent
 
         public var title: String? {
             switch self {
@@ -18,10 +18,8 @@ public struct Suggestion: Identifiable, Equatable, Sendable {
             case .tabs: "Tabs"
             case .bookmarks: "Bookmarks"
             case .commands: "Commands"
-            case .github: "GitHub"
             case .history: "History"
             case .suggestions: "Suggestions"
-            case .reviewQueue: "Review Queue"
             case .recentlyClosed: "Recently Closed"
             case .frequent: "Frequent"
             }
@@ -37,7 +35,6 @@ public struct Suggestion: Identifiable, Equatable, Sendable {
             case .bookmark: .bookmarks
             case .history: .history
             case .web: .suggestions
-            case .github: .github
             case .closed: .recentlyClosed
             }
         }
@@ -113,9 +110,7 @@ public final class SuggestionEngine {
     /// The engine `searchTemplate` belongs to, as search rows name it ("Search Kagi").
     public var searchName = "Google"
     public var webSuggestionsEnabled = true
-    /// Extra asynchronous sources from the app (GitHub review queue and repository search).
-    public var extraRemote: [@MainActor (String) async -> [Suggestion]] = []
-    /// Rows the app shows for an empty query (review queue, recently closed).
+    /// Rows the app shows for an empty query (recently closed tabs).
     public var zeroState: () -> [Suggestion] = { [] }
 
     private let bookmarks: BookmarkLibrary?
@@ -300,10 +295,6 @@ public final class SuggestionEngine {
             row.lastVisitedAt = inline.hostLastVisit
             rows.append(row)
         }
-        if let url = GitHubURL.shorthand(text) {
-            rows.append(Suggestion(id: "url:\(url.absoluteString)", kind: .github, section: .top, title: text,
-                                   subtitle: "Open on GitHub", action: .open(url), score: 11, iconHost: "github.com"))
-        }
         let resolved = AddressInput.resolve(text, searchTemplate: searchTemplate)
         let isSearch = resolved.map { AddressInput.searchURL(for: text, template: searchTemplate) == $0 } ?? true
 
@@ -353,13 +344,13 @@ public final class SuggestionEngine {
 
     // MARK: Remote (asynchronous)
 
-    /// One source per kind of remote row (the app's extras, history matches, web suggestions),
+    /// One source per kind of remote row (history matches, web suggestions),
     /// so callers can show each as it answers instead of waiting on the slowest. Rows already
     /// present locally are dropped by the caller.
     public func remoteSources(for raw: String) -> [@MainActor () async -> [Suggestion]] {
         let text = raw.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty, KeywordSearch.match(raw, in: keywordSearches) == nil else { return [] }
-        return extraRemote.map { source in { await source(text) } } + [
+        return [
             { [self] in await historyResults(for: text) },
             { [self] in await webResults(for: text) },
         ]

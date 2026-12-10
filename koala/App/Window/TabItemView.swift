@@ -23,8 +23,6 @@ final class TabItemView: NSView {
     private(set) var isHovered = false { didSet { if isHovered != oldValue { needsDisplayUpdate() } } }
 
     private let background = CALayer()
-    /// CI result for GitHub pull request tabs, on the icon's corner.
-    private let checksDot = CALayer()
     private let separator = CALayer()
     private let iconView = NSImageView()
     private let spinner = NSProgressIndicator()
@@ -40,7 +38,6 @@ final class TabItemView: NSView {
     private var loadingObservation: ObservationLoop?
     private var isDragging = false
     private var isPinned = false
-    private var checks: GitHubStatus.Checks = .none
 
     static let pinnedWidth: CGFloat = 40
 
@@ -57,8 +54,6 @@ final class TabItemView: NSView {
         background.cornerCurve = .continuous
         layer?.addSublayer(background)
         layer?.addSublayer(separator)
-        checksDot.cornerRadius = 3.5
-        checksDot.borderWidth = 1.5
 
         iconView.imageScaling = .scaleProportionallyDown
         spinner.style = .spinning
@@ -72,7 +67,6 @@ final class TabItemView: NSView {
         audioButton.isHidden = true
 
         [iconView, spinner, titleField, audioButton, closeButton].forEach(addSubview)
-        layer?.addSublayer(checksDot)
 
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
@@ -111,15 +105,9 @@ final class TabItemView: NSView {
         let title = tab.splitTab.map { "\(tab.displayTitle)  ⁄  \($0.displayTitle)" } ?? tab.displayTitle
         titleField.stringValue = title
         toolTip = title
-        // GitHub pull requests and issues show their live state in place of the favicon.
-        let status = GitHubService.shared.status(for: tab.url)
-        iconView.image = status.flatMap { GitHubStyle.image($0.state) }
-            ?? tab.favicon.map { FaviconContrast.displayImage($0, for: effectiveAppearance) } ?? Self.placeholderIcon
+        iconView.image = tab.favicon.map { FaviconContrast.displayImage($0, for: effectiveAppearance) } ?? Self.placeholderIcon
         iconView.contentTintColor = Theme.textSecondary
-        checks = status?.checks ?? .none
         var label = title
-        if let status { label += ", " + GitHubStyle.glyph(status.state).label.lowercased() }
-        if let checks = GitHubStyle.label(checks) { label += ", " + checks }
         let audible = tab.isPlayingAudio || tab.isMuted
         if audible != showsAudio {
             showsAudio = audible
@@ -170,10 +158,9 @@ final class TabItemView: NSView {
         if isPinned {
             iconView.frame = NSRect(x: (bounds.width - 16) / 2, y: midY - 8, width: 16, height: 16)
             spinner.frame = iconView.frame
-            checksDot.frame = NSRect(x: iconView.frame.maxX - 5, y: iconView.frame.minY - 2, width: 7, height: 7)
             titleField.isHidden = true
             closeButton.isHidden = true
-            // On the icon's top corner, opposite the CI dot.
+            // On the icon’s top corner.
             audioButton.isHidden = !showsAudio
             audioButton.frame = NSRect(x: iconView.frame.maxX - 4, y: iconView.frame.maxY - 8, width: 14, height: 14)
             return
@@ -181,7 +168,6 @@ final class TabItemView: NSView {
         titleField.isHidden = false
         iconView.frame = NSRect(x: inset, y: midY - 8, width: 16, height: 16)
         spinner.frame = iconView.frame
-        checksDot.frame = NSRect(x: iconView.frame.maxX - 5, y: iconView.frame.minY - 2, width: 7, height: 7)
         let showsClose = isSelected || isHovered
         closeButton.isHidden = !showsClose
         closeButton.frame = NSRect(x: bounds.width - inset - 16 + 4, y: midY - 8, width: 16, height: 16)
@@ -210,9 +196,6 @@ final class TabItemView: NSView {
         background.backgroundColor = isSelected ? resolved(Theme.chromeSurface)
             : isHovered ? resolved(Theme.hoverFill) : .clear
         separator.backgroundColor = resolved(Theme.hairline)
-        checksDot.isHidden = checks == .none
-        checksDot.backgroundColor = GitHubStyle.color(checks).map(resolved)
-        checksDot.borderColor = resolved(isSelected ? Theme.chromeSurface : isHovered ? Theme.hoverFill : Theme.stripGround)
         // An unselected tab shows its close button only on hover, over the hover fill. The ramp's
         // next steps read too heavy there, so the button tints that fill with text-primary instead.
         closeButton.hoverFill = isSelected ? Theme.hoverFill : Theme.textPrimary.withAlphaComponent(0.1)

@@ -86,14 +86,13 @@ enum Preferences {
 // MARK: Page
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, github, keywords, shortcuts, extensions, sites, data
+    case general, keywords, shortcuts, extensions, sites, data
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
-        case .github: "GitHub"
         case .keywords: "Search Keywords"
         case .shortcuts: "Keyboard Shortcuts"
         case .extensions: "Extensions"
@@ -113,7 +112,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .general: "How the address field searches, and which browser opens links."
-        case .github: "Pull request and CI status in tabs, and the review queue."
         case .keywords: "Type a keyword and a space in the address field or command bar to search that site."
         case .shortcuts: "Change the shortcut for any menu command. Click a shortcut, then press the new keys."
         case .extensions: "Safari-compatible web extensions, including most Manifest V3 Chrome extensions."
@@ -181,7 +179,6 @@ final class SettingsModel {
     func entries(for section: SettingsSection) -> [SettingEntry] {
         switch section {
         case .general: SettingEntries.general
-        case .github: SettingEntries.github
         case .keywords: keywords.map(KeywordSettings.entry(for:))
         case .shortcuts: shortcuts.map(ShortcutSettings.entry(for:))
         case .extensions: ExtensionSettings.entries()
@@ -318,7 +315,6 @@ struct SettingsPage: View {
             .padding(.bottom, 12)
             switch section {
             case .general: GeneralSettings()
-            case .github: GitHubSettings()
             case .keywords: KeywordSettings(model: model)
             case .shortcuts: ShortcutSettings(model: model)
             case .extensions: ExtensionSettings()

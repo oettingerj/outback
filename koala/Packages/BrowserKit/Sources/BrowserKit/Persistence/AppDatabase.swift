@@ -2,7 +2,7 @@ import Eucalyptus
 import Foundation
 import GRDB
 
-/// Koala's SQLite database: history (with full-text search), bookmarks, favicons, and pull request summaries.
+/// Koala's SQLite database: history (with full-text search), bookmarks, and favicons.
 /// Reads and writes happen off the main thread; UI models observe it.
 public final class AppDatabase: Sendable {
     public let writer: any DatabaseWriter
@@ -66,6 +66,10 @@ public final class AppDatabase: Sendable {
                 t.column("overview", .text).notNull()
                 t.column("generatedAt", .datetime).notNull().indexed()
             }
+        }
+        // Pull request summaries went with the GitHub integration.
+        migrator.registerMigration("v3") { db in
+            try db.drop(table: "pullSummary")
         }
         return migrator
     }

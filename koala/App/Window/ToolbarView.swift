@@ -20,8 +20,6 @@ final class ToolbarView: NSView {
     private(set) var extensionButtons: [ExtensionButton] = []
     private(set) lazy var extensionsMenuButton = IconButton(symbol: "ellipsis", label: "Extensions", pointSize: 13,
                                                        action: #selector(showExtensionsMenu(_:)), target: self)
-    private(set) lazy var queueButton = IconButton(symbol: "tray", label: "Review Queue", pointSize: 12,
-                                              action: #selector(BrowserWindowController.showReviewQueue(_:)))
     /// Marks a private window, before the address field.
     private let privateBadge = NSView()
     private let privateLabel = NSTextField(labelWithString: "Private")
@@ -59,7 +57,7 @@ final class ToolbarView: NSView {
         privateBadge.setAccessibilityRole(.staticText)
         privateBadge.setAccessibilityLabel("Private window")
         [privateBadge, backButton, forwardButton, reloadButton, addressField, downloadsButton, downloadsBadge,
-         extensionsMenuButton, queueButton, devButton].forEach(addSubview)
+         extensionsMenuButton, devButton].forEach(addSubview)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
         observation = ObservationLoop { [weak self] in self?.sync() }
@@ -99,8 +97,6 @@ final class ToolbarView: NSView {
         let fieldHeight: CGFloat = 28
         var trailing = bounds.width - 8 - Theme.iconButtonSize
         devButton.frame = NSRect(x: trailing, y: y, width: Theme.iconButtonSize, height: Theme.iconButtonSize)
-        trailing -= Theme.iconButtonSize + 2
-        queueButton.frame = NSRect(x: trailing, y: y, width: Theme.iconButtonSize, height: Theme.iconButtonSize)
         if !extensionsMenuButton.isHidden {
             trailing -= Theme.iconButtonSize + 2
             extensionsMenuButton.frame = NSRect(x: trailing, y: y, width: Theme.iconButtonSize, height: Theme.iconButtonSize)
@@ -196,8 +192,6 @@ final class ToolbarView: NSView {
         let downloads = DownloadManager.shared
         downloadsButton.isHidden = downloads.items.isEmpty
         downloadsBadge.stringValue = downloads.activeCount == 0 ? "" : "\(downloads.activeCount)"
-        let queued = GitHubService.shared.queue.count
-        queueButton.toolTip = queued == 0 ? "Review Queue" : "Review Queue · \(queued) waiting"
         needsLayout = true
     }
 

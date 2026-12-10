@@ -42,8 +42,8 @@ final class SuggestionModel {
     @ObservationIgnored private var factsTask: Task<Void, Never>?
     @ObservationIgnored private var iconRequests: Set<String> = []
 
-    /// Streamed rows per section, so GitHub matches can't crowd out History.
-    private static let remoteLimits: [Suggestion.Section: Int] = [.github: 3, .history: 4, .suggestions: 4]
+    /// Streamed rows per section, so one source can't crowd out another.
+    private static let remoteLimits: [Suggestion.Section: Int] = [.history: 4, .suggestions: 4]
     /// Where the pointer was when rows last changed under it; see `hover(at:)`.
     @ObservationIgnored private var pointerAtLastChange = NSEvent.mouseLocation
 
@@ -94,7 +94,7 @@ final class SuggestionModel {
     }
 
     /// Places a source's rows at the end of their sections, so a source that answers late
-    /// (GitHub search) slots in above ones that answered early without reordering them.
+    /// (history) slots in above ones that answered early without reordering them.
     private func merge(_ batch: [Suggestion]) {
         let selectedID = selected?.id
         var seen = Set(rows.map(\.id))
@@ -201,11 +201,10 @@ final class SuggestionModel {
         }
     }
 
-    // MARK: Icons and GitHub state
+    // MARK: Icons
 
     private func loadDetails(for rows: [Suggestion]) {
         loadIcons(for: rows)
-        GitHubService.shared.ensureStatus(for: rows.compactMap(\.pageURL))
     }
 
     /// Favicons for each row: the host's cached icon, else its parent domain's
